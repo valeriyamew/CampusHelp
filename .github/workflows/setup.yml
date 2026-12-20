@@ -1,0 +1,39 @@
+name: Set up CampusHelp
+on: workflow_dispatch
+permissions:
+  issues: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Create labels, milestones and issues
+        shell: python
+        run: |
+          import subprocess, json
+          def gh(*a): return subprocess.run(['gh',*a],check=True,capture_output=True,text=True).stdout
+          if json.loads(gh('issue','list','--state','all','--json','number')):
+              raise SystemExit('Issues already exist, stopping to avoid duplicates.')
+          for n,c in [('requirements','1d76db'),('planning','5319e7'),('design','d4c5f9'),('testing','0e8a16'),('documentation','0075ca'),('risk','d93f0b'),('change-request','fbca04'),('blocked','b60205')]:
+              gh('label','create',n,'--color',c,'--force')
+          ms={}
+          for k,t,due,desc in [('M1','M1 - Project Initiation','2026-12-14','Charter, requirements, stakeholders, WBS'),('M2','M2 - Project Planning','2026-12-14','Schedule, estimates, risks, mockups, quality plan'),('M3','M3 - Project Execution','2026-12-15','Interfaces, prototype, test cases'),('M4','M4 - Monitoring and Closure','2026-12-15','Change request, verification, final submission')]:
+              gh('api','repos/{owner}/{repo}/milestones','-f','title='+t,'-f','description='+desc,'-f','due_on='+due+'T12:00:00Z'); ms[k]=t
+          tasks=[
+          ('T01','Develop project charter','M1','documentation',4,'None','docs/project-charter.md','Explain why the project exists and its limits','All charter components and 3 measurable criteria present'),
+          ('T02','Gather stakeholder requirements','M1','requirements',4,'None','docs/requirements-stakeholders.md','Record what stakeholders need','All 6 features listed as requirements'),
+          ('T03','Prepare scope and WBS','M1','planning',4,'T01','docs/wbs.md','Divide the project into work packages','Diagram and deliverable per package'),
+          ('T04','Prepare schedule, dependencies and budget','M2','planning',4,'T03','docs/schedule-budget.md','Plan order, time and cost','Dependencies, critical tasks and 45 h budget shown'),
+          ('T05','Design initial wireframes','M2','design',4,'T02','docs/wireframes/','Plan the two screens','Form and dashboard wireframes exist'),
+          ('T06','Develop risk register and quality plan','M2','risk',4,'None','docs/risk-quality.md','Identify problems early','At least 5 risks with owner and mitigation'),
+          ('T07','Create student request interface prototype','M3','design',4,'T05','prototype/index.html','Let students submit requests','Required fields validated and confirmation shown'),
+          ('T08','Create administrator dashboard prototype','M3','design',4,'T05','prototype/index.html','Let administrators manage requests','Assignment, status and counts work'),
+          ('T09','Prepare and execute prototype test cases','M3','testing',4,'T07, T08','docs/test-cases.md','Verify the prototype','At least 6 tests with actual results'),
+          ('T10','Evaluate and document change request','M4','change-request',3,'None','docs/change-request.md','Control scope change (email acknowledgment)','Impact analysis and decision recorded'),
+          ('T11','Perform final verification and issue review','M4','testing',3,'T09, T10','docs/closure-report.md','Check evidence before closing','Every closed issue has evidence'),
+          ('T12','Consolidate final report and closure documents','M4','documentation',3,'T11','Final PDF report','Submit one consolidated report','PDF contains all 15 sections and links')]
+          for i,title,m,label,h,dep,deliv,obj,acc in tasks:
+              body=f'**Objective:** {obj}.\n\n**Description:** {title}.\n\n**Deliverable:** {deliv}\n\n**Acceptance criteria:** {acc}.\n\n**Dependency:** {dep}\n\n**Estimated effort:** {h} hours\n\n**Completion evidence:** (add link)'
+              gh('issue','create','--title',f'{i} - {title}','--body',body,'--label',label,'--milestone',ms[m],'--assignee','${{ github.repository_owner }}')
