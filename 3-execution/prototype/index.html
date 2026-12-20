@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CampusHelp prototype</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;margin:0;background:#f4f6f8;color:#1c2430}
+header{background:#1f4e79;color:#fff;padding:14px 20px}header small{display:block;opacity:.85}
+main{max-width:920px;margin:auto;padding:16px}
+nav button{margin-right:6px}button{background:#1f4e79;color:#fff;border:0;border-radius:6px;padding:9px 14px;cursor:pointer}
+section{background:#fff;border-radius:10px;padding:18px;margin-top:14px}
+label{display:block;margin-top:10px;font-weight:600}
+input,select,textarea{width:100%;box-sizing:border-box;padding:8px;margin-top:4px;border:1px solid #b8c2cc;border-radius:6px;font:inherit}
+td select,td input{min-width:110px}
+.err{color:#b00020;font-size:.9em}.ok{background:#e6f4ea;padding:12px;border-radius:8px;margin-top:12px}
+.cards{display:flex;gap:10px;flex-wrap:wrap}.card{flex:1;min-width:140px;background:#eef3f8;border-radius:8px;padding:12px}.card b{font-size:1.8em;display:block}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border-bottom:1px solid #dde3e9;padding:7px;text-align:left;vertical-align:top}
+[hidden]{display:none}
+</style></head><body>
+<header><strong>CampusHelp</strong><small>Prototype: data stays in this browser. No real login, server or email.</small></header>
+<main>
+<nav><button data-v="student">Submit request</button><button data-v="track">Track request</button><button data-v="admin">Admin dashboard</button></nav>
+
+<section id="student">
+<h2>Submit a service request</h2>
+<form id="form" novalidate>
+<label for="sid">Student ID *</label><input id="sid"><div class="err" id="e-sid"></div>
+<label for="cat">Category *</label><select id="cat"><option value="">Choose...</option><option>IT support</option><option>Classroom maintenance</option><option>Library assistance</option><option>Administrative services</option></select><div class="err" id="e-cat"></div>
+<label for="pri">Priority *</label><select id="pri"><option value="">Choose...</option><option>High</option><option>Medium</option><option>Low</option></select><div class="err" id="e-pri"></div>
+<label for="desc">Description *</label><textarea id="desc" rows="4"></textarea><div class="err" id="e-desc"></div>
+<p><button>Submit</button></p>
+</form>
+<div class="ok" id="confirm" hidden></div>
+</section>
+
+<section id="track" hidden>
+<h2>Track your request</h2>
+<label for="tid">Request ID</label><input id="tid" placeholder="CH-0001">
+<p><button id="find">Check status</button></p>
+<div id="result"></div>
+</section>
+
+<section id="admin" hidden>
+<h2>Administrator dashboard</h2>
+<div class="cards"><div class="card">Open<b id="n-open">0</b></div><div class="card">Ongoing<b id="n-ongoing">0</b></div><div class="card">Completed<b id="n-done">0</b></div></div>
+<div class="scroll"><table><thead><tr><th>ID</th><th>Student</th><th>Category</th><th>Priority</th><th>Description</th><th>Assigned to</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let data=[];
+try{data=JSON.parse(localStorage.getItem('campushelp'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('campushelp',JSON.stringify(data))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function show(v){['student','track','admin'].forEach(x=>$(x).hidden=x!==v);if(v==='admin')draw()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+$('form').onsubmit=e=>{
+ e.preventDefault();$('confirm').hidden=true;let ok=true;
+ for(const [f,m] of [['sid','Enter your Student ID.'],['cat','Choose a category.'],['pri','Choose a priority.'],['desc','Describe the problem.']]){
+  const bad=!$(f).value.trim();$('e-'+f).textContent=bad?m:'';if(bad)ok=false}
+ if(!ok)return;
+ const id='CH-'+String(data.length+1).padStart(4,'0');
+ data.push({id,sid:$('sid').value.trim(),cat:$('cat').value,pri:$('pri').value,desc:$('desc').value.trim(),who:'',status:'Open'});save();
+ $('form').reset();$('confirm').hidden=false;
+ $('confirm').textContent='Request submitted. Your request ID is '+id+'. Keep it to track progress.';
+};
+$('find').onclick=()=>{
+ const r=data.find(x=>x.id===$('tid').value.trim().toUpperCase());
+ $('result').innerHTML=r?`<div class="ok"><b>${r.id}</b>: ${esc(r.status)}<br>${esc(r.cat)}, ${esc(r.pri)} priority<br>Assigned to: ${esc(r.who||'not yet assigned')}</div>`:'<p class="err">No request found with that ID.</p>';
+};
+function draw(){
+ $('n-open').textContent=data.filter(r=>r.status==='Open').length;
+ $('n-ongoing').textContent=data.filter(r=>r.status==='Ongoing').length;
+ $('n-done').textContent=data.filter(r=>r.status==='Completed').length;
+ const opt=(list,sel)=>list.map(o=>`<option value="${o}" ${o===sel?'selected':''}>${o||'Unassigned'}</option>`).join('');
+ $('rows').innerHTML=data.map((r,i)=>`<tr><td>${r.id}</td><td>${esc(r.sid)}</td><td>${esc(r.cat)}</td><td>${esc(r.pri)}</td><td>${esc(r.desc)}</td>
+ <td><select data-i="${i}" data-k="who">${opt(['','IT team','Maintenance team','Library staff','Admin office'],r.who)}</select></td>
+ <td><select data-i="${i}" data-k="status">${opt(['Open','Ongoing','Completed'],r.status)}</select></td></tr>`).join('')||'<tr><td colspan="7">No requests yet.</td></tr>';
+}
+$('rows').onchange=e=>{const t=e.target;data[t.dataset.i][t.dataset.k]=t.value;save();draw()};
+</script></body></html>
